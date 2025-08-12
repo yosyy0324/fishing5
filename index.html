@@ -1,0 +1,770 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+<title>メダル釣りゲーム</title>
+<style>
+  /* 背景 */
+  body {
+    margin: 0; padding: 0;
+    background-color: #66ccff;
+    font-family: Arial, sans-serif;
+    overflow: hidden;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* HUD 左下 */
+  #hud {
+    position: fixed;
+    bottom: 12px; left: 12px;
+    display: flex; align-items: center; gap: 12px;
+    z-index: 1000;
+  }
+  #medalCount {
+    font-size: 20px; font-weight: bold;
+    color: #000;
+    background: rgba(255,255,255,0.85);
+    padding: 8px 14px;
+    border-radius: 10px;
+    user-select: none;
+    min-width: 110px;
+    text-align: center;
+  }
+  #fishBtn {
+    font-size: 18px;
+    padding: 10px 24px;
+    border-radius: 14px;
+    background-color: #0077ff;
+    color: white;
+    border: none;
+    user-select: none;
+    touch-action: manipulation;
+    box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+  }
+  #fishBtn:disabled {
+    background-color: #999999;
+  }
+
+  /* 右上 アイテムメニュー */
+  #itemMenuBtn {
+    position: fixed;
+    top: 12px; right: 12px;
+    font-size: 18px;
+    padding: 10px 20px;
+    border-radius: 14px;
+    background-color: #ffaa00;
+    color: #111;
+    border: none;
+    user-select: none;
+    touch-action: manipulation;
+    z-index: 1001;
+    box-shadow: 0 4px 8px rgba(0,0,0,0.25);
+  }
+  #itemMenuBtn[aria-expanded="true"] {
+    background-color: #ffcc33;
+  }
+
+  /* アイテム一覧メニュー */
+  #itemMenu {
+    display: none;
+    position: fixed;
+    top: 60px; right: 12px;
+    background: rgba(255,255,255,0.95);
+    border-radius: 14px;
+    padding: 12px;
+    box-shadow: 0 6px 12px rgba(0,0,0,0.3);
+    max-width: 280px;
+    max-height: 350px;
+    overflow-y: auto;
+    z-index: 1001;
+  }
+  #itemMenu h2 {
+    margin: 0 0 8px 0;
+    font-size: 20px;
+    color: #333;
+    text-align: center;
+  }
+  #itemList {
+    list-style: none;
+    margin: 0; padding: 0;
+  }
+  #itemList li {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 16px;
+    margin: 6px 0;
+    padding: 6px 12px;
+    border-radius: 8px;
+    background: #f0f8ff;
+  }
+  #itemList button {
+    font-size: 14px;
+    padding: 6px 14px;
+    border-radius: 10px;
+    border: none;
+    background-color: #0077ff;
+    color: white;
+    cursor: pointer;
+    user-select: none;
+    touch-action: manipulation;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+  }
+  #itemList button:disabled {
+    background-color: #cccccc;
+    cursor: not-allowed;
+  }
+
+  /* ウキ */
+  #float {
+    position: fixed;
+    width: 40px;
+    height: 40px;
+    background: radial-gradient(circle at center, #ff0000 40%, #880000 90%);
+    border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
+    box-shadow: 0 0 8px 3px rgba(255,0,0,0.6);
+    pointer-events: none;
+    display: none;
+    z-index: 800;
+    transform: translate(-50%, -50%);
+  }
+
+  /* 技ボタン */
+  #skillButtons {
+    position: fixed;
+    bottom: 100px; left: 50%;
+    transform: translateX(-50%);
+    display: none;
+    gap: 16px;
+    z-index: 900;
+  }
+  #skillButtons button {
+    font-size: 20px;
+    padding: 14px 26px;
+    border-radius: 14px;
+    border: none;
+    cursor: pointer;
+    user-select: none;
+    touch-action: manipulation;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+    color: white;
+  }
+  #skillWeak {
+    background-color: #33aaff;
+  }
+  #skillMedium {
+    background-color: #ffaa33;
+  }
+  #skillStrong {
+    background-color: #ee4422;
+  }
+
+  /* 連打エリア */
+  #tapArea {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    display: none;
+    z-index: 700;
+  }
+
+  /* メッセージ表示 */
+  #messageBox {
+    position: fixed;
+    bottom: 160px; left: 50%;
+    transform: translateX(-50%);
+    background: rgba(255,255,255,0.9);
+    padding: 12px 18px;
+    font-size: 18px;
+    border-radius: 12px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+    max-width: 90vw;
+    text-align: center;
+    user-select: none;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.3s ease;
+    z-index: 950;
+  }
+
+</style>
+</head>
+<body>
+
+<!-- HUD 左下 -->
+<div id="hud" role="region" aria-label="メダルと釣る操作エリア">
+  <div id="medalCount" aria-live="polite" aria-atomic="true">メダル: 1000</div>
+  <button id="fishBtn" aria-label="釣るボタン">釣る</button>
+</div>
+
+<!-- 右上 アイテムメニュー開閉ボタン -->
+<button id="itemMenuBtn" aria-expanded="false" aria-controls="itemMenu" aria-label="アイテムメニューを開く">アイテム</button>
+
+<!-- アイテム一覧 -->
+<div id="itemMenu" role="region" aria-label="アイテム一覧メニュー">
+  <h2>アイテム一覧</h2>
+  <ul id="itemList" tabindex="0"></ul>
+</div>
+
+<!-- ウキ -->
+<div id="float" aria-hidden="true"></div>
+
+<!-- 技ボタン -->
+<div id="skillButtons" aria-label="技ボタン">
+  <button id="skillWeak" aria-label="弱の技">弱</button>
+  <button id="skillMedium" aria-label="中の技">中</button>
+  <button id="skillStrong" aria-label="強の技">強</button>
+</div>
+
+<!-- 連打エリア -->
+<div id="tapArea" aria-label="連打エリア"></div>
+
+<!-- メッセージ表示 -->
+<div id="messageBox" role="alert" aria-live="assertive"></div>
+
+<script>
+(() => {
+  // 定数
+  const COST_PER_FISH = 10;
+  const LOGIN_BONUS_AMOUNT = 1000;
+  const LOGIN_BONUS_INTERVAL_MS = 6 * 60 * 60 * 1000; // 6時間
+
+  // ボーナス連打閾値
+  const TAP_BONUS_THRESHOLDS = [
+    {threshold: 10, bonus: 0.03},
+    {threshold: 20, bonus: 0.05},
+    {threshold: 30, bonus: 0.07},
+    {threshold: 40, bonus: 0.08},
+    {threshold: 50, bonus: 0.09},
+  ];
+
+  // 技の仕様
+  const SKILL_INFO = {
+    '弱': {cost: 10, bonus: 0.10},
+    '中': {cost: 25, bonus: 0.18},
+    '強': {cost: 50, bonus: 0.25}
+  };
+
+  // 魚の種類と仕様
+  // spawnPoolは出現比率（極小4, 小5, 中8, 大4, 極大1, スペシャル1）に基づいて配列生成
+  // 魚の名前は例示。メダルは範囲内でランダム。
+  // baseProbRangeは加算前確率範囲
+  // typeは魚のグループ名
+
+  const FISH_TYPES = [
+    {
+      type: '極小',
+      count: 4,
+      baseProbRange: [0.90, 0.95],
+      medalRange: [2, 5],
+      fishes: [
+        {name: 'ミジンコ', shape: 'smallOval'},
+        {name: 'コイ', shape: 'fishShape1'},
+        {name: 'タナゴ', shape: 'fishShape2'}
+      ]
+    },
+    {
+      type: '小',
+      count: 5,
+      baseProbRange: [0.80, 0.85],
+      medalRange: [5, 10],
+      fishes: [
+        {name: 'フナ', shape: 'fishShape1'},
+        {name: 'ニジマス', shape: 'fishShape2'},
+        {name: 'メダカ', shape: 'smallOval'},
+        {name: 'ハヤ', shape: 'fishShape3'},
+        {name: 'アユ', shape: 'fishShape4'}
+      ]
+    },
+    {
+      type: '中',
+      count: 8,
+      baseProbRange: [0.50, 0.75],
+      medalRange: [20, 50],
+      fishes: [
+        {name: 'イワナ', shape: 'fishShape3'},
+        {name: 'サクラマス', shape: 'fishShape2'},
+        {name: 'カワムツ', shape: 'fishShape4'},
+        {name: 'ニゴイ', shape: 'fishShape1'},
+        {name: 'ウグイ', shape: 'smallOval'},
+        {name: 'アマゴ', shape: 'fishShape3'}
+      ]
+    },
+    {
+      type: '大',
+      count: 4,
+      baseProbRange: [0.25, 0.35],
+      medalRange: [40, 100],
+      fishes: [
+        {name: 'ブラックバス', shape: 'fishShape4'},
+        {name: 'コイ大', shape: 'fishShape1'},
+        {name: 'ナマズ', shape: 'fishShape3'}
+      ]
+    },
+    {
+      type: '極大',
+      count: 1,
+      baseProbRange: [0.08, 0.08],
+      medalRange: [300, 300],
+      fishes: [
+        {name: '巨大鯉', shape: 'fishShape1'},
+        {name: '巨大ナマズ', shape: 'fishShape3'},
+        {name: 'キングサーモン', shape: 'fishShape2'}
+      ]
+    },
+    {
+      type: 'スペシャル',
+      count: 1,
+      baseProbRange: [0.05, 0.05],
+      medalRange: [50, 50],
+      fishes: [
+        {name: 'レインボートラウト', shape: 'fishShapeRainbow'},
+        {name: '金の鯉', shape: 'fishShapeGold'}
+      ]
+    }
+  ];
+
+  // 出現比率に基づきspawnPool作成（typeオブジェクトを複製）
+  const spawnPool = [];
+  FISH_TYPES.forEach(ft => {
+    for(let i=0; i<ft.count; i++) spawnPool.push(ft);
+  });
+
+  // アイテム定義
+  const ITEM_TYPES = {
+    '大極必ず出現餌': {
+      desc: '次の釣りで極大が必ず出る',
+      usable: true
+    },
+    '金の釣竿': {
+      desc: '次の5回釣りで確率＋10％',
+      usable: true
+    },
+    '魚メダル増量チケット': {
+      desc: '次の10回釣りでメダル20%増量',
+      usable: true
+    },
+    '宝くじ': {
+      desc: '1〜100メダルを即時獲得',
+      usable: true
+    }
+  };
+
+  // DOM要素
+  const medalCountElem = document.getElementById('medalCount');
+  const fishBtn = document.getElementById('fishBtn');
+  const itemMenuBtn = document.getElementById('itemMenuBtn');
+  const itemMenu = document.getElementById('itemMenu');
+  const itemList = document.getElementById('itemList');
+  const floatElem = document.getElementById('float');
+  const skillButtons = document.getElementById('skillButtons');
+  const skillWeak = document.getElementById('skillWeak');
+  const skillMedium = document.getElementById('skillMedium');
+  const skillStrong = document.getElementById('skillStrong');
+  const tapArea = document.getElementById('tapArea');
+  const messageBox = document.getElementById('messageBox');
+
+  // ゲーム状態
+  let medalCount = 1000;
+  let lastLoginBonusTime = 0;
+  let itemInventory = {
+    '大極必ず出現餌': 0,
+    '金の釣竿': 0,
+    '魚メダル増量チケット': 0,
+    '宝くじ': 0
+  };
+  let itemEffects = {
+    '大極必ず出現餌': false,
+    '金の釣竿': 0, // 残り釣り回数
+    '魚メダル増量チケット': 0 // 残り釣り回数
+  };
+
+  let fishingInProgress = false;
+  let skillUsed = false;
+  let skillBonus = 0;
+  let tapCount = 0;
+
+  let currentFishType = null;
+  let currentFish = null;
+  let currentFishBaseProb = 0;
+  let currentFishMedalBase = 0;
+  let currentFishShadowSize = 0;
+  let currentFishShadowColor = '#000';
+
+  let hitTimeoutId = null;
+  let catchDecideTimeoutId = null;
+
+  // ユーティリティ
+  function randInt(min,max){return Math.floor(Math.random()*(max-min+1))+min;}
+  function randFloat(min,max){return Math.random()*(max-min)+min;}
+
+  // メダル表示更新
+  function updateMedalDisplays(){
+    medalCountElem.textContent = `メダル: ${medalCount}`;
+    fishBtn.disabled = fishingInProgress || medalCount < COST_PER_FISH;
+  }
+
+  // メッセージ表示
+  let messageTimeoutId = null;
+  function showMessage(msg, duration=3000){
+    clearTimeout(messageTimeoutId);
+    messageBox.textContent = msg;
+    messageBox.style.opacity = '1';
+    messageTimeoutId = setTimeout(() => {
+      messageBox.style.opacity = '0';
+    }, duration);
+  }
+
+  // アイテムリスト更新
+  function updateItemList(){
+    itemList.innerHTML = '';
+    for(const key in itemInventory){
+      const count = itemInventory[key];
+      const li = document.createElement('li');
+      const desc = ITEM_TYPES[key]?.desc || '';
+      li.textContent = `${key} (${count}) - ${desc}`;
+      if(count > 0 && ITEM_TYPES[key]?.usable){
+        const btn = document.createElement('button');
+        btn.textContent = '使う';
+        btn.disabled = fishingInProgress;
+        btn.addEventListener('click', () => {
+          useItem(key);
+        });
+        li.appendChild(btn);
+      }
+      itemList.appendChild(li);
+    }
+  }
+
+  // セーブ・ロード
+  function saveGame(){
+    const saveData = {
+      medalCount,
+      lastLoginBonusTime,
+      itemInventory,
+      itemEffects
+    };
+    localStorage.setItem('medalFishingSave', JSON.stringify(saveData));
+  }
+
+  function loadGame(){
+    try {
+      const dataRaw = localStorage.getItem('medalFishingSave');
+      if(!dataRaw) return;
+      const data = JSON.parse(dataRaw);
+      if(typeof data.medalCount === 'number') medalCount = data.medalCount;
+      if(typeof data.lastLoginBonusTime === 'number') lastLoginBonusTime = data.lastLoginBonusTime;
+      if(typeof data.itemInventory === 'object') itemInventory = data.itemInventory;
+      if(typeof data.itemEffects === 'object') itemEffects = data.itemEffects;
+    } catch(e){}
+  }
+
+  // ログインボーナス判定
+  function checkLoginBonus(){
+    const now = Date.now();
+    if(!lastLoginBonusTime) lastLoginBonusTime = now - LOGIN_BONUS_INTERVAL_MS;
+    const elapsed = now - lastLoginBonusTime;
+    if(elapsed >= LOGIN_BONUS_INTERVAL_MS){
+      // 何回分溜まったか計算
+      const count = Math.floor(elapsed / LOGIN_BONUS_INTERVAL_MS);
+      medalCount += LOGIN_BONUS_AMOUNT * count;
+      lastLoginBonusTime += LOGIN_BONUS_INTERVAL_MS * count;
+      updateMedalDisplays();
+      showMessage(`ログインボーナス ${LOGIN_BONUS_AMOUNT * count} メダル獲得！`, 4000);
+      saveGame();
+    }
+  }
+
+  // アイテム使用
+  function useItem(itemName){
+    if(itemInventory[itemName] <= 0) {
+      showMessage('アイテムがありません');
+      return;
+    }
+    if(fishingInProgress){
+      showMessage('釣り中は使えません');
+      return;
+    }
+    // 使用効果付与
+    switch(itemName){
+      case '大極必ず出現餌':
+        itemEffects['大極必ず出現餌'] = true;
+        showMessage('次の釣りは極大魚が必ず出現！');
+        break;
+      case '金の釣竿':
+        itemEffects['金の釣竿'] = 5;
+        showMessage('次の5回の釣りで確率＋10％！');
+        break;
+      case '魚メダル増量チケット':
+        itemEffects['魚メダル増量チケット'] = 10;
+        showMessage('次の10回の釣りで獲得メダル20％増量！');
+        break;
+      case '宝くじ':
+        // すぐに即時報酬
+        const prize = randInt(1,100);
+        medalCount += prize;
+        showMessage(`宝くじ当選！${prize}メダル獲得！`);
+        updateMedalDisplays();
+        break;
+      default:
+        showMessage('アイテム効果不明');
+        return;
+    }
+    itemInventory[itemName]--;
+    saveGame();
+    updateItemList();
+  }
+
+  // 技ボタン無効化・有効化
+  function setSkillButtonsEnabled(enabled){
+    skillWeak.disabled = !enabled;
+    skillMedium.disabled = !enabled;
+    skillStrong.disabled = !enabled;
+  }
+
+  // 技ボタン押下処理
+  function onSkillUsed(skillKey){
+    if(skillUsed) return;
+    skillUsed = true;
+    skillBonus = SKILL_INFO[skillKey].bonus;
+    const cost = SKILL_INFO[skillKey].cost;
+    if(medalCount < cost){
+      showMessage('メダルが足りません！');
+      skillBonus = 0;
+      skillUsed = false;
+      return;
+    }
+    medalCount -= cost;
+    updateMedalDisplays();
+    showMessage(`技「${skillKey}」使用！成功率アップ＋${(skillBonus*100).toFixed(1)}%`);
+    setSkillButtonsEnabled(false);
+  }
+
+  skillWeak.addEventListener('click', () => onSkillUsed('弱'));
+  skillMedium.addEventListener('click', () => onSkillUsed('中'));
+  skillStrong.addEventListener('click', () => onSkillUsed('強'));
+
+  // 連打処理
+  function getTapBonus(taps){
+    for(let i = TAP_BONUS_THRESHOLDS.length -1; i >= 0; i--){
+      if(taps >= TAP_BONUS_THRESHOLDS[i].threshold) return TAP_BONUS_THRESHOLDS[i].bonus;
+    }
+    return 0;
+  }
+
+  function startTapCounting(){
+    tapCount = 0;
+    tapArea.style.display = 'block';
+    tapArea.addEventListener('touchstart', tapHandler, {passive:true});
+    tapArea.addEventListener('mousedown', tapHandler);
+  }
+  function stopTapCounting(){
+    tapArea.style.display = 'none';
+    tapArea.removeEventListener('touchstart', tapHandler);
+    tapArea.removeEventListener('mousedown', tapHandler);
+  }
+  function tapHandler(e){
+    tapCount++;
+  }
+
+  // 魚影表示（簡易な形状）
+  function drawFishShadow(type){
+    // type: 極小、小、中、大、極大、スペシャル
+    const sizes = { '極小': 20, '小':30, '中':45, '大': 65, '極大': 100, 'スペシャル': 120 };
+    const colors = { '極小': '#222', '小': '#444', '中': '#666', '大': '#999', '極大': '#bbb', 'スペシャル': 'gold' };
+    const size = sizes[type] || 40;
+    const color = colors[type] || '#000';
+
+    floatElem.style.width = size + 'px';
+    floatElem.style.height = size + 'px';
+    floatElem.style.background = `radial-gradient(circle at center, ${color} 40%, transparent 80%)`;
+    floatElem.style.display = 'block';
+  }
+
+  function hideFishShadow(){
+    floatElem.style.display = 'none';
+  }
+
+  // 魚を決める（出現確率とアイテム効果考慮）
+  function chooseFish(){
+    // もし「大極必ず出現餌」効果があれば極大固定
+    if(itemEffects['大極必ず出現餌']){
+      itemEffects['大極必ず出現餌'] = false; // 消費
+      saveGame();
+      const ft = FISH_TYPES.find(f => f.type === '極大');
+      const fish = ft.fishes[randInt(0, ft.fishes.length -1)];
+      return {fishType: ft.type, fishData: fish, baseProb: ft.baseProbRange[0], medalBase: ft.medalRange[0]};
+    }
+
+    // ランダムにspawnPoolからタイプ決定
+    const idx = randInt(0, spawnPool.length-1);
+    const ft = spawnPool[idx];
+    const fish = ft.fishes[randInt(0, ft.fishes.length-1)];
+    const baseProb = randFloat(ft.baseProbRange[0], ft.baseProbRange[1]);
+    const medalBase = randInt(ft.medalRange[0], ft.medalRange[1]);
+    return {fishType: ft.type, fishData: fish, baseProb, medalBase};
+  }
+
+  // 釣り開始
+  function startFishing(){
+    if(fishingInProgress) return;
+    if(medalCount < COST_PER_FISH){
+      showMessage('メダルが足りません！');
+      return;
+    }
+
+    fishingInProgress = true;
+    skillUsed = false;
+    skillBonus = 0;
+    tapCount = 0;
+    setSkillButtonsEnabled(false);
+    hideFishShadow();
+    skillButtons.style.display = 'none';
+    tapArea.style.display = 'none';
+
+    medalCount -= COST_PER_FISH;
+    updateMedalDisplays();
+
+    showMessage('釣り開始！');
+
+    // ウキを中央に表示
+    floatElem.style.left = '50%';
+    floatElem.style.top = '50%';
+    floatElem.style.display = 'block';
+
+    // アイテムの金の釣竿効果は釣り回数を減らすため変数で管理
+    if(itemEffects['金の釣竿'] > 0){
+      itemEffects['金の釣竿']--;
+      saveGame();
+    }
+
+    if(itemEffects['魚メダル増量チケット'] > 0){
+      itemEffects['魚メダル増量チケット']--;
+      saveGame();
+    }
+
+    // ヒットまでの待機3~10秒
+    const waitTime = randInt(3000, 10000);
+
+    hitTimeoutId = setTimeout(() => {
+      // 魚決定
+      currentFish = chooseFish();
+
+      currentFishType = currentFish.fishType;
+      currentFishBaseProb = currentFish.baseProb;
+      currentFishMedalBase = currentFish.medalBase;
+
+      // ウキを魚影に変更（魚影サイズ・色）
+      drawFishShadow(currentFishType);
+
+      showMessage(`魚がヒット！タイプ: ${currentFish.fishData.name}`);
+
+      // 技ボタンと連打エリア表示開始
+      skillButtons.style.display = 'flex';
+      setSkillButtonsEnabled(true);
+      startTapCounting();
+
+      // 10秒後判定
+      catchDecideTimeoutId = setTimeout(() => {
+        finishFishing();
+      }, 10000);
+    }, waitTime);
+
+    updateMedalDisplays();
+    updateItemList();
+  }
+
+  // 釣り終了判定
+  function finishFishing(){
+    skillButtons.style.display = 'none';
+    stopTapCounting();
+    hideFishShadow();
+    fishingInProgress = false;
+
+    // 確率計算
+    // base + 技ボーナス + 連打ボーナス + 金の釣竿ボーナス
+    let prob = currentFishBaseProb + skillBonus + getTapBonus(tapCount);
+    if(itemEffects['金の釣竿'] > 0) prob += 0.10;
+
+    if(prob > 1) prob = 1;
+
+    // 成功判定
+    const rnd = Math.random();
+    let success = rnd < prob;
+
+    // 獲得メダル計算
+    let medalsEarned = 0;
+    if(success){
+      medalsEarned = currentFishMedalBase;
+
+      // 魚メダル増量チケット効果
+      if(itemEffects['魚メダル増量チケット'] > 0){
+        medalsEarned = Math.floor(medalsEarned * 1.2);
+      }
+      medalCount += medalsEarned;
+    }
+
+    updateMedalDisplays();
+
+    if(success){
+      showMessage(`釣れた！${currentFish.fishData.name} を ${medalsEarned} メダルで獲得！`);
+    } else {
+      showMessage(`逃げられた...`);
+    }
+
+    saveGame();
+    updateItemList();
+  }
+
+  // アイテムメニュー開閉
+  itemMenuBtn.addEventListener('click', () => {
+    const expanded = itemMenuBtn.getAttribute('aria-expanded') === 'true';
+    if(expanded){
+      itemMenu.style.display = 'none';
+      itemMenuBtn.setAttribute('aria-expanded', 'false');
+    } else {
+      itemMenu.style.display = 'block';
+      itemMenuBtn.setAttribute('aria-expanded', 'true');
+      itemList.focus();
+    }
+  });
+
+  // 画面クリックでアイテムメニュー閉じる（メニュー外クリック）
+  document.addEventListener('click', e => {
+    if(!itemMenu.contains(e.target) && e.target !== itemMenuBtn){
+      itemMenu.style.display = 'none';
+      itemMenuBtn.setAttribute('aria-expanded', 'false');
+    }
+  });
+
+  // 釣るボタン
+  fishBtn.addEventListener('click', startFishing);
+
+  // 初期ロード処理
+  function init(){
+    loadGame();
+    checkLoginBonus();
+    updateMedalDisplays();
+    updateItemList();
+
+    // 6時間ごとにログインボーナスチェック
+    setInterval(() => {
+      checkLoginBonus();
+    }, 60 * 1000); // 1分毎にチェックに軽減
+
+    // 保存定期
+    setInterval(() => {
+      saveGame();
+    }, 15000);
+
+    updateMedalDisplays();
+    updateItemList();
+  }
+
+  init();
+
+})();
+</script>
+
+</body>
+</html>
